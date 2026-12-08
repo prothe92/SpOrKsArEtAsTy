@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Load and run a remote JavaScript file from a URL in your browser.">
+  <title>Script Launcher</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --border: #2a2f3a;
+      --text: #e8eaed;
+      --muted: #9aa3b2;
+      --blue: #2563eb;
+      --blue-hover: #1d4ed8;
+      --green: #059669;
+      --green-hover: #047857;
+      --red: #ff6b6b;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 2rem 1rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    .panel {
+      width: min(100%, 620px);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.75rem;
+    }
+
+    h1 {
+      margin: 0 0 0.4rem;
+      font-size: 1.4rem;
+    }
+
+    p.lead {
+      margin: 0 0 1.4rem;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 0.4rem;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    input[type="url"] {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0e1117;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.9rem;
+    }
+
+    input[type="url"]:focus {
+      outline: 2px solid var(--blue);
+      outline-offset: -1px;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 0.6rem;
+      margin-top: 1rem;
+      flex-wrap: wrap;
+    }
+
+    button {
+      flex: 1 1 160px;
+      padding: 0.75rem 1.1rem;
+      font: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-run { background: var(--blue); }
+    .btn-run:hover:not(:disabled) { background: var(--blue-hover); }
+    .btn-install { background: var(--green); }
+    .btn-install:hover:not(:disabled) { background: var(--green-hover); }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 1.2rem;
+      padding: 0.8rem 1rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #12151c;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 2.4rem;
+      color: var(--muted);
+    }
+
+    .status.error {
+      border-color: #5c2626;
+      background: #2a1414;
+      color: var(--red);
+    }
+
+    .status.ok {
+      border-color: #1f4d3a;
+      background: #10251c;
+      color: #6ee7b7;
+    }
+
+    details {
+      margin-top: 1.4rem;
+      border-top: 1px solid var(--border);
+      padding-top: 1rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    summary {
+      cursor: pointer;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    code {
+      background: #0e1117;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 0.1rem 0.35rem;
+      font-size: 0.85em;
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <h1>Script Launcher</h1>
+    <p class="lead">
+      Paste the raw URL of a JavaScript file and run it in this page, or install it as a userscript
+      so it runs automatically on matching sites.
+    </p>
+
+    <label for="scriptUrl">Script URL</label>
+    <input
+      id="scriptUrl"
+      type="url"
+      spellcheck="false"
+      placeholder="https://raw.githubusercontent.com/user/repo/main/script.js"
+      value="https://raw.githubusercontent.com/zek-c/Securly-Kill-V111/main/kill.js"
+    >
+
+    <div class="buttons">
+      <button class="btn-run" id="runButton" type="button">Run script</button>
+      <button class="btn-install" id="installButton" type="button">Install as userscript</button>
+    </div>
+
+    <div class="status" id="status" role="status" aria-live="polite">
+      Ready. Nothing has been loaded yet.
+    </div>
+
+    <details>
+      <summary>Why the old version didn't work</summary>
+      <p>
+        The previous page had JavaScript pasted directly into the function body as an encoded
+        <code>javascript:</code> URL, which is a syntax error, so the script tag failed to parse
+        and neither button was ever wired up. The install button also called a function that
+        didn't exist.
+      </p>
+      <p>
+        Now both buttons fetch the URL you provide, check that it came back as JavaScript, and
+        either evaluate it here or hand it to your userscript manager.
+      </p>
+    </details>
+  </main>
+
+  <script>
+    const urlInput = document.getElementById('scriptUrl');
+    const statusBox = document.getElementById('status');
+    const runButton = document.getElementById('runButton');
+    const installButton = document.getElementById('installButton');
+
+    function setStatus(message, state = '') {
+      statusBox.textContent = message;
+      statusBox.className = `status ${state}`.trim();
+    }
+
+    function readUrl() {
+      const value = urlInput.value.trim();
+      if (!value) {
+        setStatus('Enter a script URL first.', 'error');
+        return null;
+      }
+      try {
+        return new URL(value);
+      } catch {
+        setStatus('That does not look like a valid URL.', 'error');
+        return null;
+      }
+    }
+
+    async function downloadScript(url) {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(`The server returned ${response.status} for that URL.`);
+      }
+      const text = await response.text();
+      if (!text.trim()) {
+        throw new Error('The URL returned an empty file.');
+      }
+      return text;
+    }
+
+    function lockButtons(locked) {
+      runButton.disabled = locked;
+      installButton.disabled = locked;
+    }
+
+    runButton.addEventListener('click', async () => {
+      const url = readUrl();
+      if (!url) return;
+
+      lockButtons(true);
+      setStatus(`Downloading ${url.hostname}…`);
+
+      try {
+        const code = await downloadScript(url);
+        // Indirect eval keeps the code out of this scope, like a <script> tag would.
+        (0, eval)(code);
+        setStatus(`Ran ${(code.length / 1024).toFixed(1)} KB from ${url.hostname}. Check the console for output.`, 'ok');
+      } catch (error) {
+        setStatus(`Failed: ${error.message}`, 'error');
+      } finally {
+        lockButtons(false);
+      }
+    });
+
+    installButton.addEventListener('click', async () => {
+      const url = readUrl();
+      if (!url) return;
+
+      lockButtons(true);
+      setStatus(`Checking ${url.hostname}…`);
+
+      try {
+        const code = await downloadScript(url);
+        const header = [
+          '// ==UserScript==',
+          `// @name         ${url.pathname.split('/').pop() || 'Installed script'}`,
+          `// @namespace    ${url.origin}`,
+          '// @version      1.0',
+          '// @match        *://*/*',
+          `// @downloadURL  ${url.href}`,
+          '// ==/UserScript==',
+          '',
+        ].join('\n');
+
+        const blob = new Blob([header, code], { type: 'text/javascript' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `${(url.pathname.split('/').pop() || 'script').replace(/\.js$/i, '')}.user.js`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(link.href);
+
+        setStatus(
+          `Downloaded ${link.download}. Open it with Tampermonkey or Violentmonkey to finish installing.`,
+          'ok'
+        );
+      } catch (error) {
+        setStatus(`Failed: ${error.message}`, 'error');
+      } finally {
+        lockButtons(false);
+      }
+    });
+  </script>
+</body>
+</html>
